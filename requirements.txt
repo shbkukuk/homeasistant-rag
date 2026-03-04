@@ -2,3 +2,5 @@ qdrant-client>=1.9.0
 sentence-transformers>=2.6.0
 torch>=2.2.0
 numpy>=1.24.0
+streamlit>=1.36.0
+requests>=2.31.0
