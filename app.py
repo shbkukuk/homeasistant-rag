@@ -119,14 +119,14 @@ def ensure_answer_has_citations(answer: str, source_count: int) -> str:
             return f"I could not generate a detailed response from the retrieved context. Citations: {refs}"
         return "I could not generate a detailed response from the retrieved context."
 
-    matches = re.findall(r"\\[(\\d+)\\]", cleaned)
+    matches = re.findall(r"\[(\d+)\]", cleaned)
     valid = [m for m in matches if 1 <= int(m) <= source_count]
     if valid:
         return cleaned
 
     if source_count > 0:
         refs = ", ".join(f"[{i}]" for i in range(1, min(3, source_count) + 1))
-        return f"{cleaned}\\n\\nCitations: {refs}"
+        return f"{cleaned}\n\nCitations: {refs}"
     return cleaned
 
 
