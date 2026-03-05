@@ -1,0 +1,20 @@
+services:
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: homeassistant-rag-app
+    ports:
+      - "8501:8501"
+    environment:
+      QDRANT_URL: ${QDRANT_URL_DOCKER:-http://host.docker.internal:6333}
+      OLLAMA_URL: ${OLLAMA_URL_DOCKER:-http://host.docker.internal:11434}
+      QDRANT_COLLECTION: ${QDRANT_COLLECTION:-home_kitchen_products}
+      OLLAMA_MODEL: ${OLLAMA_MODEL:-llama3}
+      QDRANT_API_KEY: ${QDRANT_API_KEY:-}
+    volumes:
+      - huggingface_cache:/root/.cache/huggingface
+    restart: unless-stopped
+
+volumes:
+  huggingface_cache:
