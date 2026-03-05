@@ -1,6 +1,6 @@
 import os
 import re
-from typing import Any, Dict, List, Tuple
+from typing import Any, Dict, List, Optional, Tuple
 
 import numpy as np
 import requests
@@ -16,6 +16,28 @@ DEFAULT_OLLAMA_URL = os.getenv("OLLAMA_URL", "http://localhost:11434")
 DEFAULT_OLLAMA_MODEL = os.getenv("OLLAMA_MODEL", "llama3")
 DEFAULT_EMBED_MODEL = "BAAI/bge-m3"
 DEFAULT_TOP_K = 5
+
+
+def build_missing_collection_message(collection: str) -> str:
+    return (
+        f"Qdrant collection '{collection}' not found. "
+        "Initialize database with:\n"
+        f"python utils/prepare_dataset.py --input data/data.jsonl --collection {collection}"
+    )
+
+
+def ensure_collection_exists(client: QdrantClient, collection: str) -> None:
+    exists = False
+    try:
+        exists = bool(client.collection_exists(collection))
+    except Exception:
+        try:
+            client.get_collection(collection_name=collection)
+            exists = True
+        except Exception:
+            exists = False
+    if not exists:
+        raise RuntimeError(build_missing_collection_message(collection))
 
 
 def l2_normalize(vector: np.ndarray) -> np.ndarray:
@@ -42,7 +64,10 @@ def embed_query(embedder: SentenceTransformer, query: str) -> List[float]:
 
 
 def search_qdrant(client: QdrantClient, collection: str, query_vector: List[float], top_k: int) -> List[Dict[str, Any]]:
+    ensure_collection_exists(client, collection)
+
     points: List[Any] = []
+    query_error: Optional[Exception] = None
     try:
         result = client.query_points(
             collection_name=collection,
@@ -52,14 +77,23 @@ def search_qdrant(client: QdrantClient, collection: str, query_vector: List[floa
             with_vectors=False,
         )
         points = list(getattr(result, "points", []) or [])
-    except Exception:
-        points = client.search(
-            collection_name=collection,
-            query_vector=query_vector,
-            limit=top_k,
-            with_payload=True,
-            with_vectors=False,
-        )
+    except Exception as exc:
+        query_error = exc
+
+    if not points and query_error is not None and hasattr(client, "search"):
+        try:
+            points = client.search(
+                collection_name=collection,
+                query_vector=query_vector,
+                limit=top_k,
+                with_payload=True,
+                with_vectors=False,
+            )
+        except Exception:
+            raise query_error
+
+    if query_error is not None and not points:
+        raise query_error
 
     hits: List[Dict[str, Any]] = []
     for p in points:

@@ -24,6 +24,26 @@ services:
       - qdrant_data:/qdrant/storage
     restart: unless-stopped
 
+  qdrant-init:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: homeassistant-rag-qdrant-init
+    depends_on:
+      qdrant:
+        condition: service_started
+    environment:
+      QDRANT_URL: ${QDRANT_URL_DOCKER:-http://qdrant:6333}
+      QDRANT_COLLECTION: ${QDRANT_COLLECTION:-home_kitchen_products}
+      QDRANT_API_KEY: ${QDRANT_API_KEY:-}
+      QDRANT_INIT_INPUT: ${QDRANT_INIT_INPUT:-data/data.jsonl}
+      QDRANT_INIT_MIN_POINTS: ${QDRANT_INIT_MIN_POINTS:-1}
+    command: ["python", "utils/init_qdrant.py"]
+    gpus: all
+    volumes:
+      - huggingface_cache:/root/.cache/huggingface
+    restart: "no"
+
   app:
     build:
       context: .
@@ -35,6 +55,8 @@ services:
         condition: service_started
       qdrant:
         condition: service_started
+      qdrant-init:
+        condition: service_completed_successfully
     ports:
       - "8501:8501"
     environment:
