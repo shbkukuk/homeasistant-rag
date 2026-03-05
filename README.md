@@ -389,11 +389,30 @@ This ensures repeatable ingestion and safe re-indexing without duplicate drift.
 `- .env.example
 ```
 
-## 10) Failure Root Analysis
+## 10) Failure Analysis
 
-This section summarizes observed failure patterns from evaluation traces and demo cases, with concrete root causes and targeted fixes.
+### 10.1 Aggregate Evaluation Snapshot
 
-### Failure Case 1 - Retrieval Error (Exclusionary Query)
+With the trace file (`eval_run_*.jsonl`), failure analysis is grounded in concrete evidence: retrieved chunks, final prompts, model responses, and emitted citations.
+
+The system was evaluated on 20 queries across mixed intents:
+
+| Metric | Result |
+|---|---|
+| Retrieval Hit@5 | 0.85 |
+| Avg Context Precision@5 | 0.19 |
+| Answer Accuracy (correct) | 0.50 |
+| Citation Accuracy | 0.85 |
+| Hallucination Rate | 0.15 |
+
+Interpretation:
+- Retrieval hit rate is strong, but context precision is low.
+- This means relevant documents are often found, but mixed with noisy chunks.
+- That noise propagates into generation and citation quality.
+
+### 10.2 Trace-Based Root Cause Analysis
+
+#### Failure Case 1 - Retrieval Error (Exclusionary Query)
 - Example query intent: "Show me coffee makers that do not require paper filters."
 - Observed behavior: retriever matched coffee-related terms but still surfaced noisy items because negation/exclusion constraints were weakly captured.
 - Root cause: dense-only retrieval favors semantic proximity and can miss logical constraints like "no", "without", or "instead of".
@@ -402,7 +421,7 @@ Corrective actions:
 - add hybrid retrieval (dense + BM25) for stronger lexical control on exclusion phrases
 - add reranking to demote near-topic but constraint-violating results
 
-### Failure Case 2 - Generation Error (Correct Context Ignored)
+#### Failure Case 2 - Generation Error (Correct Context Ignored)
 - Example query intent: reusable liners for air fryers.
 - Observed behavior: answer includes partially correct explanation but cites unrelated retrieved items.
 - Root cause: retrieval set contained mixed-relevance chunks, and citation behavior did not strictly bind claims to the most relevant evidence.
@@ -411,7 +430,7 @@ Corrective actions:
 - enforce deterministic citation policies so only evidence-supporting chunks are cited
 - add stricter grounding checks that block unsupported claims or citations
 
-### Failure Case 3 - Citation Attribution Drift
+#### Failure Case 3 - Citation Attribution Drift
 - Observed behavior: final answer quality is acceptable, but citation list includes extra irrelevant sources.
 - Root cause: generation and citation extraction allowed broad attribution across retrieved context instead of claim-level evidence linking.
 Corrective actions:
@@ -419,7 +438,7 @@ Corrective actions:
 - keep only citations that directly support explicit factual statements
 - fail closed on unsupported claims (remove/flag text instead of citing loosely related chunks)
 
-### Cross-Case Root Pattern
+#### Cross-Case Root Pattern
 - Most failures are not pure model failures; they are retrieval-precision and attribution-control failures.
 - The highest leverage improvements are retrieval conditioning (filters, hybrid search, reranking) and strict citation guardrails.
 
