@@ -1,14 +1,45 @@
 services:
+  ollama:
+    image: ollama/ollama:latest
+    container_name: homeassistant-rag-ollama
+    gpus: all
+    volumes:
+      - ollama_data:/root/.ollama
+    restart: unless-stopped
+
+  ollama-init:
+    image: ollama/ollama:latest
+    depends_on:
+      ollama:
+        condition: service_started
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - "until OLLAMA_HOST=http://ollama:11434 ollama list >/dev/null 2>&1; do sleep 2; done; OLLAMA_HOST=http://ollama:11434 ollama pull ${OLLAMA_MODEL:-llama3}"
+    restart: "no"
+
+  qdrant:
+    image: qdrant/qdrant:latest
+    container_name: homeassistant-rag-qdrant
+    volumes:
+      - qdrant_data:/qdrant/storage
+    restart: unless-stopped
+
   app:
     build:
       context: .
       dockerfile: Dockerfile
     container_name: homeassistant-rag-app
+    gpus: all
+    depends_on:
+      ollama:
+        condition: service_started
+      qdrant:
+        condition: service_started
     ports:
       - "8501:8501"
     environment:
-      QDRANT_URL: ${QDRANT_URL_DOCKER:-http://host.docker.internal:6333}
-      OLLAMA_URL: ${OLLAMA_URL_DOCKER:-http://host.docker.internal:11434}
+      QDRANT_URL: ${QDRANT_URL_DOCKER:-http://qdrant:6333}
+      OLLAMA_URL: ${OLLAMA_URL_DOCKER:-http://ollama:11434}
       QDRANT_COLLECTION: ${QDRANT_COLLECTION:-home_kitchen_products}
       OLLAMA_MODEL: ${OLLAMA_MODEL:-llama3}
       QDRANT_API_KEY: ${QDRANT_API_KEY:-}
@@ -18,3 +49,5 @@ services:
 
 volumes:
   huggingface_cache:
+  ollama_data:
+  qdrant_data:
